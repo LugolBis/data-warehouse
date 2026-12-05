@@ -1,4 +1,4 @@
-# Projet de Qualité de données : ETL-DQ
+# Projet de Qualité de données : data-warehouse
 
 ## Choix de l'ETL
 

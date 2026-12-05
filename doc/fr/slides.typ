@@ -75,7 +75,9 @@
         Cyrus Noukpozounkou\
         Mohamed Anis Yaici\
         #v(0.3em)
-        #link("https://github.com/LugolBis/ETL-DQ")
+        #text(size: 19pt)[
+          #link("https://github.com/LugolBis/data-warehouse")
+        ]
       ],
       [
         #image("../img/logoups.svg", height: 30%)
@@ -443,7 +445,9 @@
       ),
       fill: (x, y) => if y == 0 { luma(232) } else if rows.at(y - 1).at(2) { rgb("#ffebee") },
       [*Code postal* ($y$)], [*`NB_KW_Jour`* ($x$)],
-      ..rows.map(r => (raw(r.at(0)), if r.at(2) { text(fill: dq-red, weight: "bold", r.at(1)) } else { r.at(1) })).flatten(),
+      ..rows
+        .map(r => (raw(r.at(0)), if r.at(2) { text(fill: dq-red, weight: "bold", r.at(1)) } else { r.at(1) }))
+        .flatten(),
     )
     #v(1fr)
     #text(size: 14pt)[#metrics]
@@ -657,6 +661,7 @@
           table.hline(stroke: 0.6pt + luma(150)),
         )
       }),
+
       align(center, text(size: 12pt, fill: luma(90))[
         Origine $->$ Format $->$ Labels $->$ Hétérogénéité $->$ Unicité $->$ Complétude
       ]),

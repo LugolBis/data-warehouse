@@ -17,8 +17,8 @@ You can read the [French documentation](./Documentation.md) to track our progres
 ### Installation
 
 ```bash
-git clone https://github.com/LugolBis/ETL-DQ.git
-cd ETL-DQ
+git clone https://github.com/LugolBis/data-warehouse.git
+cd data-warehouse
 cp .env.example .env
 ```
 
