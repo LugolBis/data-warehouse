@@ -1,4 +1,4 @@
-# ETL_DQ
+# data-warehouse
 
 This project focuses on designing and implementing an **ETL pipeline dedicated to data quality assessment within a Mediation System (MS)**. Its main objective is to define and implement data quality metrics that can be used to identify anomalies, monitor data reliability, and provide measurable insights into the quality of the data processed by the system.
 
@@ -41,7 +41,7 @@ Edit the `.env` file you just created. It's grouped into four sections; here's w
 docker compose up -d --build
 ```
 
-This builds the custom image `etl-dq`, starts Postgres and Redis and starts every Airflow service.
+This builds the custom image `data-warehouse`, starts Postgres and Redis and starts every Airflow service.
 
 Once everything is healthy, open the Airflow UI at **http://localhost:8080** (default credentials `airflow` / `airflow`, unless you overrode `_AIRFLOW_WWW_USER_USERNAME` / `_AIRFLOW_WWW_USER_PASSWORD`), unpause a DAG and trigger it.
 

@@ -1180,7 +1180,7 @@ wheels = [
 ]
 
 [[package]]
-name = "etl-dq"
+name = "data-warehouse"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

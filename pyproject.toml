@@ -1,5 +1,5 @@
 [project]
-name = "etl-dq"
+name = "data-warehouse"
 version = "0.1.0"
 description = "ETL pipeline for Data Quality"
 readme = "README.md"

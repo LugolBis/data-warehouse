@@ -1,5 +1,5 @@
 x-airflow-common: &airflow-common
-  image: etl-dq:latest
+  image: data-warehouse:latest
   build:
     context: .
     dockerfile: Dockerfile
@@ -216,4 +216,4 @@ volumes:
 
 networks:
   default:
-    name: etl-dq-net
+    name: data-warehouse-net
