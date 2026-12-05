@@ -4,7 +4,7 @@
 
 **ETL** choisit : _Airflow_.
 
-<img width="800" alt="Menu d'Airflow" src="doc/img/dag_hitl.png" />
+<img width="1200" alt="Menu d'Airflow" src="doc/img/dag_hitl.png" />
 
 ## MS - Schéma cible
 
@@ -61,100 +61,6 @@ $R_{3,3} = \gamma_{\verb|ID_CSP|, \verb|Salaire_Moyen|, \verb|NB_KW_Jour|}\big(R
 $R_{3,4} = \gamma_{\verb|CSP| \to \verb|ID_CSP|, \verb|Salaire_Moyen|, \verb|NB_KW_Jour|}\big(R_{3,2} \Join_{R_{3,2}.CSP = \verb|CSP3.ID_CSP| } Source3.CSP\big)$
 $\verb|Consommation_CSP| = \gamma_{\verb|ID_CSP|, \verb|Salaire_Moyen|, AVG(\verb|NB_KW_Jour| \times 365) \to \verb|Conso_moyenne_annuelle|}(R_{3,3} \cup R_{3,4})$
 
-> [!NOTE]
-> **Changelog**
->
-> - **Consommation_IRIS_Paris** : ajout de la conversion des codes postaux parisiens en nom de ville pour la jointure avec les IRIS.
-> - **Consommation_IRIS_Evry** : remplacement de la correspondance exacte des rues par une correspondance approximative.
-> - **Consommation_CSP** : extraction des composants des adresses et adaptation des jointures CSP selon les sources.
-
-### Requêtes
-
-- **Consommation_IRIS_Paris** (Source1 &#10781; Source4) :
-
-```SQL
-INSERT INTO Consommation_IRIS_Paris(ID_IRIS, Conso_moyenne_annuelle)
-SELECT 
-    i.ID_Iris,
-    AVG(c.NB_KW_Jour * 365) AS Conso_moyenne_annuelle
-FROM Source1.Consommation c
-JOIN Source4.IRIS i
-    ON c.Nom_Rue    = i.ID_Rue
-   AND (CASE WHEN TRY_CAST(c.Code_Postal AS INTEGER) BETWEEN 75000 AND 75999 THEN 'Paris' ELSE CAST(c.Code_Postal AS VARCHAR) END) = i.ID_Ville
-GROUP BY i.ID_Iris;
-```
-
-- **Consommation_IRIS_Evry** (Source2 &#10781; Source4) :
-
-```SQL
-INSERT INTO Consommation_IRIS_Evry (ID_IRIS, Conso_moyenne_annuelle)
-SELECT 
-    i.ID_Iris,
-    AVG(c.NB_KW_Jour * 365) AS Conso_moyenne_annuelle
-FROM Source2.Consommation c
-JOIN Source4.IRIS i
-    ON CONTAINS(LOWER(c.Nom_Rue), LOWER(TRIM(i.ID_Rue)))
-GROUP BY i.ID_Iris;
-```
-
-- **Consommation_CSP** (Source1 &#10781; Source2 &#10781; Source3) :
-
-```SQL
--- Pseudo-SQL : extract_adr() extrait et normalise les éléments
--- de l'adresse (numéro, nom de rue, code postal).
-
-INSERT INTO Consommation_CSP (ID_CSP, Conso_moyenne_annuelle, Salaire_Moyen)
-WITH
--- Paris : jointure Population / Consommation sur N et Nom_Rue
-Paris AS (
-    SELECT p.CSP, c.NB_KW_Jour
-    FROM Source1.Population p
-    JOIN Source1.Consommation c
-        ON extract_adr(p.Adresse, 'N') = c.N
-       AND extract_adr(p.Adresse, 'Nom_Rue') = c.Nom_Rue
-),
-
--- Evry : jointure sur N, Nom_Rue et Code_Postal
-Evry AS (
-    SELECT p.CSP, c.NB_KW_Jour
-    FROM Source2.Population p
-    JOIN Source2.Consommation c
-        ON extract_adr(p.Adresse, 'N') = c.N
-       AND extract_adr(p.Adresse, 'Nom_Rue') = c.Nom_Rue
-       AND extract_adr(p.Adresse, 'Code_Postal') = c.Code_Postal
-),
-
--- Paris : correspondance approximative avec la description CSP
-CSP_Paris AS (
-    SELECT csp.ID_CSP, csp.Salaire_Moyen, p.NB_KW_Jour
-    FROM Paris p
-    JOIN Source3.CSP csp
-        ON CONTAINS(LOWER(csp.Desc), LOWER(TRIM(p.CSP)))
-),
-
--- Evry : correspondance exacte avec l'identifiant CSP
-CSP_Evry AS (
-    SELECT csp.ID_CSP, csp.Salaire_Moyen, e.NB_KW_Jour
-    FROM Evry e
-    JOIN Source3.CSP csp
-        ON e.CSP = csp.ID_CSP
-),
-
--- Regroupement des deux sources
-Sources_Reunies AS (
-    SELECT ID_CSP, Salaire_Moyen, NB_KW_Jour FROM CSP_Paris
-    UNION ALL
-    SELECT ID_CSP, Salaire_Moyen, NB_KW_Jour FROM CSP_Evry
-)
-
-SELECT
-    ID_CSP,
-    AVG(NB_KW_Jour * 365) AS Conso_moyenne_annuelle,
-    Salaire_Moyen
-FROM Sources_Reunies
-GROUP BY ID_CSP, Salaire_Moyen;
-```
-
 ## Qualité de données
 
 ### Facettes & Métriques :
@@ -167,16 +73,7 @@ Métriques :
 
 - Format des chaînes de caractères :
   + Concept :\
-    Évaluation de REGEX pour vérifier le format des données suivantes :
-
-    - `Source1.Population.Adresse`
-    - `Source2.Population.Adresse`
-    - `Source1.Consommation.ID_Adr`
-    - `Source2.Consommation.ID_Adr`
-    - `Source1.Consommation.Nom_Rue`
-    - `Source2.Consommation.Nom_Rue`
-    - `Source4.IRIS.ID_Rue`
-
+    Évaluation de REGEX pour vérifier le format des données.\
     Exemple : `Source1.Population.Adresse` = '12' est invalide.
   + Formalisme :\
     Soit $R$ la relation tel que $|R| = N$, $C$ l'ensemble des attributs de $R$, tel que $C' \subseteqq C$ et $P$ l'ensemble des formats attendu.\
@@ -185,26 +82,8 @@ Métriques :
     $\forall p \in P$ on a $\{ \phi_p(c, R) \}_{c \in C' }$
 - Ensemble fini de données (labels) :
   + Concept :\
-    Évaluation de l'appartenance de l'ensemble des données _X_ à un ensemble prédéfinis de labels _Y_ :
-
-    - `Source1.Population.CSP`
-    - `Source2.Population.CSP`
-    - `Source3.CSP.ID_CSP`
-    - `Source1.Population.Code_Postal`
-    - `Source2.Population.Code_Postal`
-    - `Source4.IRIS.ID_Ville`
-
-    Exemple :
-    `Source3.CSP.ID_CSP` &#8838; {
-    "agriculteurs exploitants",
-    "artisans, commerçants et chefs d’entreprise",
-    "cadres et professions intellectuelles supérieures",
-    "professions intermédiaires",
-    "employés",
-    "ouvriers",
-    "retraités",
-    "autres personnes sans activité professionnelle",
-    }
+    Évaluation de l'appartenance de l'ensemble des données _X_ à un ensemble prédéfinis de labels _Y_.\
+    Exemple : `Source3.CSP.ID_CSP` &#8838; {"employés", "ouvriers", "retraités", etc.}
   + Formalisme :\
     Soit $R$ la relation tel que $|R| = N$, $C$ l'ensemble des attributs de $R$, tel que $C' \subseteqq C$ et $L$ un ensemble de données attendues.\
     On a $\phi_{L}(c, R) = \frac{1}{N} \sum_{t \in R} 1[t[c] \in L] \in [0, 1]$\
@@ -213,7 +92,7 @@ Métriques :
 - Validité d'intervalles de données :
   + Concept :\
     On compare les inégalitées d'une relation ternaire.\
-    Tel que &forall; _t_ &#8712; `Source3.CSP` vérifie _t[Salaire\_Min]_ <= _t[Salaire\_Moyen]_ <= _t[Salaire\_Max]_
+    Exemple : &forall; _t_ &#8712; `Source3.CSP` vérifie _t[Salaire\_Min]_ <= _t[Salaire\_Moyen]_ <= _t[Salaire\_Max]_
 
   + Formalisme:\
     Soit $R$ la relation tel que $|R| = N$, $C$ l'ensemble des attributs de $R$, tel qu'on a $x, y, z \in C^3$ avec $x \neq y \neq z$.\
@@ -221,13 +100,7 @@ Métriques :
 
 - Validité des formats extra sources :
   + Concept :\
-    Vérification de la validité des clés étrangères :
-
-    - set(`Source1.Consommation.Code_Postal`) &#8838; set(`Source4.IRIS.ID_Ville`)
-    - set(`Source2.Consommation.Code_Postal`) &#8838; set(`Source4.IRIS.ID_Ville`)
-    - set(`Source1.Population.CSP`) &#8838; set(`Source3.ID_CSP`)
-    - set(`Source2.Population.CSP`) &#8838; set(`Source3.ID_CSP`)
-
+    Vérification de la validité des clés étrangères.\
     Exemple : `Source1.Population.CSP` doit appartenir à l'ensemble des `ID_CSP` définis dans `Source3.CSP`, sinon la donnée serait invalide.
   
   + Formalisme :\
@@ -255,7 +128,7 @@ Métriques :
 
     $\mathcal{C}_{fuz} \subseteq C_1 \times C_2$
 
-    $\Phi_{fk}(R_1, R_2, \mathcal C) = \bigcup\limits_{(C_1,C_2)\in\mathcal C_{fk}} \bigl\lbrace\phi^{fk}(R_1,R_2,C_1,C_2)\bigr\rbrace \cup \bigcup\limits_{(C_1,C_2,\theta)\in\mathcal C_{exp}} \bigl\lbrace\phi_{exp}^{fk}(R_1,R_2,C_1,C_2,\theta)\bigr\rbrace \cup \bigcup\limits_{(C_1,C_2)\in\mathcal C_{fuz}} \bigl\lbrace\phi_{fuz}^{fk}(R_1,R_2,C_1,C_2)\bigr\rbrace$
+    $\phi_{fk}(R_1, R_2, \mathcal C) = \bigcup\limits_{(C_1,C_2)\in\mathcal C_{fk}} \bigl\lbrace\phi^{fk}(R_1,R_2,C_1,C_2)\bigr\rbrace \cup \bigcup\limits_{(C_1,C_2,\theta)\in\mathcal C_{exp}} \bigl\lbrace\phi_{exp}^{fk}(R_1,R_2,C_1,C_2,\theta)\bigr\rbrace \cup \bigcup\limits_{(C_1,C_2)\in\mathcal C_{fuz}} \bigl\lbrace\phi_{fuz}^{fk}(R_1,R_2,C_1,C_2)\bigr\rbrace$
 
 #### Hétérogénéité des échelles
 
@@ -265,8 +138,8 @@ Métriques :
 
 - Différence de dispersion relative - inter-sources :
   + Concept :\
-    On mesure l'hétérogénéité des échelles avec un indicateur statistique calculé sur la distribution des données de deux colonnes :
-      - _X_ = `Source1.Consommation.NB_KW_Jour` et _Y_ = `Source2.Consommation.NB_KW_Jour`
+    On mesure l'hétérogénéité des échelles avec un indicateur statistique calculé sur la distribution des données de deux colonnes.\
+    Exemple : _X_ = `Source1.Consommation.NB_KW_Jour` et _Y_ = `Source2.Consommation.NB_KW_Jour`
   + Formalisme :\
     Soit $X$ un ensemble de valeurs numériques tel que $CV(X) = \frac{\sigma_X}{|\mu_X|}$\
     Tel que $d_{CV}(X, Y) = ln(\frac{CV(X)}{CV(Y)})$\
@@ -278,8 +151,8 @@ Métriques :
   
 - Ratio de position (RP) - intra-source :
   + Concept :\
-    On mesure statistiquement si les valeurs de la colonne $y$ sont proches des extremums ($x$, $z$) :
-      - _R_ = `Source3.CSP`, (_x_, _y_, _z_) = (`Salaire_Min`, `Salaire_Moyen`, `Salaire_Max`) et $\epsilon = 0.1$
+    On mesure statistiquement si les valeurs de la colonne $y$ sont proches des extremums ($x$, $z$).\
+    Exemple : _R_ = `Source3.CSP`, (_x_, _y_, _z_) = (`Salaire_Min`, `Salaire_Moyen`, `Salaire_Max`) et $\epsilon = 0.1$.
   
   + Formalisme :\
     Soit $R$ une relation tel que $|R| = N$, $C$ les attributs de $R$ tel que $x, y, z \in C^3$ avec $x \neq y \neq z$.\
@@ -295,22 +168,9 @@ La **Complétude** mesure la quantité de données manquantes d'une base de donn
 Métriques :
 
 - Mesure du pourcentage de valeurs manquantes :
-  + Concept :
-    - `Source4.IRIS.ID_Iris`
-    - `Source1.Consommation.NB_KW_Jour`
-    - `Source2.Consommation.NB_KW_Jour`
-    - `Source1.Population.CSP`
-    - `Source2.Population.CSP`
-    - `Source3.CSP.Salaire_Moyen`
-    - `Source3.CSP.ID_CSP`
-    - `Source1.Population.Adresse`
-    - `Source2.Population.Adresse`
-    - `Source1.Consommation.Nom_Rue`
-    - `Source2.Consommation.Nom_Rue`
-    - `Source1.Consommation.Code_Postal`
-    - `Source2.Consommation.Code_Postal`
-
-    Exemple : Par exemple, sur 10 000 lignes de `Source1.Consommation`, si 200 ont `NB_KW_Jour` manquant alors le taux de complétude est de 98%.
+  + Concept :\
+    Mesure de la proportions de valeurs `NULL`.
+    Exemple : sur 10 000 lignes de `Source1.Consommation`, si 200 ont `NB_KW_Jour` manquant alors le taux de complétude est de 98%.
   
   + Formalisme :\
     Soit $R$ une relation tel que $|R| = N$ et $C$ l'ensemble de attributs de $R$.\
@@ -323,27 +183,16 @@ L'**Unicité** mesure la redondance d'une base de données.
 
 - Doublons extra sources :
   + Concept :\
-    Détection de doublons générés par la jointure de deux sources :
-    - &forall; _x_ &#8712; (`Source1.Population` &#8746; `Source2.Population`), _x_ est unique.
+    Détection de doublons générés par la jointure de deux sources.\
+    Exemple : &forall; _x_ &#8712; (`Source1.Population` &#8746; `Source2.Population`), _x_ est unique.
 
     Exemple : Dans (`Source1.Population` &#8746; `Source2.Population`), si deux lignes partagent le même `(Nom, Prénom)` avec une adresse différente : doublon. Il pourrait ici s'agir de quelqu'un qui à déménagé.
   + Formalisme :\
     Voir ci-après.
 - Doublons intra sources :
   + Concept :\
-    Détection de doublons partiel (à partir d'un sous ensemble d'attributs) :
-
-    - `Source1.Population.(Nom, Prénom)`
-    - `Source2.Population.(Nom, Prénom)`
-    - `Source1.Consommation.(N, Nom_Rue, Code_Postal)`
-    - `Source2.Consommation.(N, Nom_Rue, Code_Postal)`
-    - `Source3.CSP.Salaire_Moyen`
-    - `Source3.CSP.(Salaire_Min, Salaire_Max)`
-    - `Source4.IRIS.ID_Iris`
-
+    Détection de doublons partiel (à partir d'un sous ensemble d'attributs).\
     Exemple : Dans `Source.Consommation`, si deux lignes partagent le même `(N, Nom_Rue, Code_Postal)` avec des `NB_KW_Jour` différents : doublon.
-
-    → Hypothèse: Une adresse représente un et un seul logement.
 
   + Formalisme :\
     Soit $R$ une relation tel que $|R| = N$ et $C$ est l'ensemble des attributs de $R$.\
@@ -667,7 +516,7 @@ $$U = \biguplus_{m \in \mathcal{M}} \rho_m(T_m)$$
 | $fmt$ | `conformite_fmt` | Conformité, Format | `source` | `column_name` | $\phi_p$ |
 | $lab$ | `conformite_label` | Conformité, Valeurs autorisées | `source` | `column_name` | $\phi_L$ |
 | $int$ | `conformite_interval` | Conformité, Intervalle | `source` | $x \leq y \leq z$ | $\phi_{VI}$ |
-| $fk$ | `conformite_fk` | Conformité, Clé étrangère | $R_1 \to R_2$ | $c_1 \to c_2$ | $\Phi_{fk}$ |
+| $fk$ | `conformite_fk` | Conformité, Clé étrangère | $R_1 \to R_2$ | $c_1 \to c_2$ | $\phi_{fk}$ |
 | $disp$ | `heterogeneite_dispersion` | Hétérogénéité, Dispersion entre sources | $R_1$ vs $R_2$ | $c_1$ | $\phi_{d_{CV}}$ |
 | $RP$ | `heterogeneite_ratio` | Hétérogénéité, Position de la moyenne | `source` | $x / y / z$ | $\phi_{RP}$ |
 | $coherence$ | `coherence` | Cohérence, Règles métier candidates respectées | `source` | toutes les paires $(x, y)$ | $\phi_{coherence}$
@@ -1075,4 +924,10 @@ flowchart LR
 |Unicité|Les doublons biaisent les statistiques de groupe.|
 |Cohérence|Détection des règles métier candidates en vue du choix de méthodes d'imputation de données par les équipes métier.|
 |Complétude|On peut supposer que les valeurs invalides qui n'ont pas pu être imputée peuvent être mise à `NULL`.|
+
+#### Validation expérimentale
+
+L'expérimentation mené sur un petit dataset à confirmé nos hypothèses concernant les effets de bord de l'amélioration de la qualité de données des facettes.
+
+<img width="1200" alt="Validation expérimentale de l'Orchestration de l'amélioration de la qualité des données." src="doc/img/evolution_amelioration.png" />
 
